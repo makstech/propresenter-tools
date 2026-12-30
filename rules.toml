@@ -10,13 +10,18 @@ stray_spaces = true           # spaces or empty lines before or after the text
 unique_groups = true          # two groups with the same name; repeat a group in the arrangement instead
 text_in_videos = true         # most slides have their own video: the words are probably part of the video
 typed_capitals = true         # typed in capitals instead of the All Caps setting
+mixed_alphabets = true        # a Latin letter in a Cyrillic or Greek word, or the other way round
 
 # More rules, off by default:
+# names = ['[^()_]+']                          # file name without the extension, regular expressions
+# name_alphabets = true                         # Cyrillic text needs a Cyrillic title in the name, and so on
 # slide_size = [1920, 1080]
 # fonts = ["Montserrat", "Arial"]               # how the PostScript name starts
+# min_font_size = 100
 # max_lines = 2                                 # per text box
 # line_end = ",.;"                              # characters a line must not end with
 # line_start_capital = true
+# letters = "abcdefghijklmnopqrstuvwxyzáéíñóúü"  # the only letters allowed, in small letters
 # repeated_text = true                          # the same slide text in two different groups
 # first_slide_empty = true
 # group_names = ["Blank", "Verse \\d", "Chorus( \\d)?"]   # regular expressions

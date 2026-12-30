@@ -3,6 +3,7 @@ import argparse
 import re
 import sys
 import tomllib
+import unicodedata
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -12,9 +13,10 @@ sys.path.insert(0, str(HERE / 'gen'))
 import presentation_pb2
 from google.protobuf import unknown_fields
 
-RULES = {'slide_size', 'fonts', 'max_lines', 'line_end', 'line_start_capital', 'stray_spaces', 'typed_capitals', 'hidden_text', 'repeated_text',
-         'text_in_videos', 'first_slide_empty', 'group_names', 'unique_groups', 'arrangement_names', 'arrangement_required',
-         'arrangement_edges', 'opens_on_master'}
+RULES = {'names', 'name_alphabets', 'slide_size', 'fonts', 'min_font_size', 'max_lines', 'line_end', 'line_start_capital', 'stray_spaces',
+         'typed_capitals', 'mixed_alphabets', 'letters', 'hidden_text', 'repeated_text', 'text_in_videos', 'first_slide_empty',
+         'group_names', 'unique_groups', 'arrangement_names', 'arrangement_required', 'arrangement_edges', 'opens_on_master'}
+ALPHABETS = {'LATIN', 'CYRILLIC', 'GREEK'}
 SKIP = re.compile(r'\{\\(\*|fonttbl|colortbl|stylesheet|info)')
 TOKEN = re.compile(r"\\u(-?\d+) ?|\\'([0-9a-fA-F]{2})|\\([a-zA-Z]+)(-?\d+)? ?|\\(.)|([{}])|([^\\{}]+)", re.S)
 
@@ -74,6 +76,10 @@ def matches(name, patterns):
     return any(re.fullmatch(p, name) for p in patterns)
 
 
+def alphabets(text):
+    return ALPHABETS & {unicodedata.name(c, '').partition(' ')[0] for c in text}
+
+
 def check_text(text, rules):
     lines = text.split('\n')
     if text != text.strip() or any(x != x.strip() for x in lines):
@@ -86,6 +92,11 @@ def check_text(text, rules):
         yield 'max_lines', f'{len(lines)} lines, the limit is {rules["max_lines"]}'
     if text.isupper() and len(text) > 3:
         yield 'typed_capitals', 'typed in capitals; use the All Caps setting'
+    for word in dict.fromkeys(re.findall(r'[^\W\d_]+', text)):
+        if len(alphabets(word)) > 1:
+            yield 'mixed_alphabets', f'"{word}" mixes letters of two alphabets'
+        if set(word.lower()) - set(rules.get('letters', word.lower())):
+            yield 'letters', f'"{word}" has a letter that is not in the list'
 
 
 def check(path, rules, only_warn=()):
@@ -101,6 +112,8 @@ def check(path, rules, only_warn=()):
 
     cues = {c.uuid.string: c for c in p.cues}
     groups = [(g.group.name, [cues[i.string] for i in g.cue_identifiers if i.string in cues]) for g in p.cue_groups]
+    if not matches(path.stem, rules.get('names', ())):
+        report('names', f'the name "{path.stem}" is not allowed')
     if has_unknown(p):
         warnings.append('fields the schema does not know: newer ProPresenter?')
     for name, n in Counter(g for g, _ in groups).items():
@@ -134,6 +147,8 @@ def check(path, rules, only_warn=()):
                         report('hidden_text', f'{where}: the text is hidden or outside the slide')
                     if not font.startswith(tuple(rules.get('fonts', ()))):
                         report('fonts', f'{where}: font {font}, allowed: {", ".join(rules.get("fonts", ()))}')
+                    if (points := e.element.text.attributes.font.size) < rules.get('min_font_size', 0):
+                        report('min_font_size', f'{where}: font size {points:.0f}, the minimum is {rules["min_font_size"]}')
             text = '\n'.join(texts)
             if not text.strip():
                 continue
@@ -144,6 +159,10 @@ def check(path, rules, only_warn=()):
                     report(rule, f'{where}: {message}')
             if seen.setdefault(text, group) != group:
                 report('repeated_text', f'{where}: same text as in {seen[text]}')
+    used = Counter(a for t in seen for c in t for a in alphabets(c))
+    missing = {a for a, n in used.items() if n > used.total() / 10} - alphabets(path.stem)
+    if missing:
+        report('name_alphabets', f'the name has no {" or ".join(sorted(missing)).title()} title, but the slides use that alphabet')
     group_ids = {g.group.uuid.string: g.group.name for g in p.cue_groups}
     if not p.arrangements:
         report('arrangement_required', 'no arrangement')

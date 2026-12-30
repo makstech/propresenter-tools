@@ -102,7 +102,7 @@ def _animate(el, name, grouping='line', duration=1, delay=0, motion='none', styl
     return b
 
 
-def text_box(text, font='Montserrat-Regular', size=200, color=WHITE, align='center', valign='middle', box=None,
+def text_box(text, font='Montserrat-Regular', size=250, color=WHITE, align='center', valign='middle', box=None,
              caps=False, gradient=None, glow=None, animation=None):
     """font: PostScript name, such as Arial-BoldMT; colors: RGB from 0 to 1; box: (x, y, width, height), the whole slide if empty;
     gradient: two colors, top and bottom; animation: dict(name, grouping, duration, delay, motion, style, direction)."""
@@ -144,6 +144,52 @@ def text_box(text, font='Montserrat-Regular', size=200, color=WHITE, align='cent
     if animation and text:
         _animate(el, **animation)
     return el
+
+
+def balanced_box(text, font_file, size=250, slide_size=SIZE, weight=None):
+    """A box, centered on the slide, that breaks long lines in a good place without adding lines: near the middle, after
+    punctuation, not after a short word. font_file: .ttf or .otf; weight: for a variable font, such as 400. Needs Pillow."""
+    from PIL import ImageFont
+    font = ImageFont.truetype(str(font_file), 1000)
+    if weight:
+        font.set_variation_by_axes([weight])
+
+    def length(t):
+        return font.getlength(t) * size / 1000
+
+    def wrap(width):
+        result = []
+        for line in text.split('\n'):
+            rows = ['']
+            for word in line.split():
+                longer = f'{rows[-1]} {word}'.strip()
+                if rows[-1] and length(longer) > width:
+                    rows.append(word)
+                else:
+                    rows[-1] = longer
+            result.append(tuple(rows))
+        return tuple(result)
+
+    def badness(lines):
+        total = 0
+        for rows in lines:
+            total += 1 - min(map(length, rows)) / (max(map(length, rows)) or 1)
+            for row in rows[:-1]:
+                last = row.split()[-1]
+                total += -.3 if last[-1] in ',.;:!?—–' else .5 if len(last) <= 2 else 0
+        return total
+
+    longest_word = max(map(length, text.split()), default=0)
+    options = {}
+    for width in range(slide_size[0], int(longest_word), -10):
+        options.setdefault(wrap(width), []).append(width)
+    # Skip breaks that only work at one exact width, because ProPresenter measures text a little differently.
+    full = wrap(slide_size[0])
+    options = {lines: w for lines, w in options.items() if lines == full or w[0] - w[-1] >= size / 4}
+    fewest = min(sum(map(len, lines)) for lines in options)
+    best = min((lines for lines in options if sum(map(len, lines)) == fewest), key=badness)
+    width = slide_size[0] if best == full else (options[best][0] + options[best][-1]) / 2
+    return (slide_size[0] - width) / 2, 0, width, slide_size[1]
 
 
 def slide_action(content, label='', slide_size=SIZE, dissolve=None, **style):

@@ -3,7 +3,7 @@
 Build and check ProPresenter 22 presentations from Python. You get a `.proBundle` with real, editable text that you import like any other bundle.
 
 - `ppbuild.py` builds bundles: any slide size, several text boxes, groups, arrangements, text animations, video, audio, slides that advance by themselves.
-- `ppcheck.py` checks a `.pro` or `.proBundle` against rules you choose: slide size, fonts, group and arrangement names, stray spaces, hidden text, missing media and more.
+- `ppcheck.py` checks a `.pro` or `.proBundle` against rules you choose: slide size, fonts and their size, file, group and arrangement names, stray spaces, letters from the wrong alphabet, hidden text, missing media and more.
 
 ## Use
 
@@ -19,6 +19,12 @@ build('My presentation', [
     ('Intro', [[slide_action('Welcome!')]]),
     ('Verse 1', [[slide_action('First line\nSecond line', font='Arial-BoldMT', size=180)]]),
 ])
+```
+
+`balanced_box()` gives a long line a good place to break, so the last word isn't left alone. It needs Pillow and the font file:
+
+```python
+slide_action(text, box=balanced_box(text, 'Montserrat-Regular.ttf'))
 ```
 
 `examples/` also shows text boxes and colors, animations, and timing. The defaults are 4K slides and white Montserrat text.
