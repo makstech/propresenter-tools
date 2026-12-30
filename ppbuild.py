@@ -3,8 +3,10 @@
 Slides and media actions are cloned from a real export (reference.pro), so the structure matches the app.
 """
 import sys
+import tomllib
 import uuid
 import zipfile
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -13,16 +15,12 @@ import action_pb2
 import effects_pb2
 import presentation_pb2
 
-SIZE = (3840, 2160)
+SIZE = (1920, 1080)
 WHITE = (1, 1, 1)
 GRAY = (.5, .5, .5)
-GROUP_COLORS = {  # "Verse 1 ES" gets the color of "Verse 1"
-    'Blank': (0, 0, 0), 'Verse': (0, 0, 1), 'Chorus': (1, 0, 0), 'Bridge': (0, 1, 1), 'PreChorus': (.80, .16, .55),
-    'Intro': (.70, .65, .14), 'Verse 1': (0, 0, 1), 'Verse 2': (.5, 1, 0), 'Verse 3': (.39, .58, .93),
-    'Verse 4': (0, .41, .70), 'Verse 5': (.10, .25, .45), 'Verse 6': (.08, .15, .27), 'Chorus 1': (1, 0, 0), 'Chorus 2': (.5, 0, .5),
-    'Chorus 3': (.30, .07, .13), 'Chorus 4': (.58, .14, .22), 'Bridge 1': (0, 1, 1), 'Bridge 2': (.96, .64, .38), 'Bridge 3': (.18, .03, .33),
-    'PreChorus 1': (.80, .16, .55), 'PreChorus 2': (.87, .22, .52), 'Tag': (.67, .22, .16), 'Ending': (.54, .52, .18), 'Outro': (.42, .40, .15),
-    'Interlude': (.33, .65, .30), 'Vamp': (.33, .65, .30), 'Turnaround': (.40, .76, .27), 'Refrain': (1, 1, .25)}
+GROUP_COLORS = {  # "Verse 1" and "Verse 1 ES" get the color of "Verse"
+    'Blank': (0, 0, 0), 'Verse': (0, 0, 1), 'PreChorus': (.8, .2, .5), 'Chorus': (1, 0, 0), 'Bridge': (0, .8, .8), 'Tag': (.7, .2, .2),
+    'Intro': (.7, .6, .1), 'Interlude': (.3, .6, .3), 'Outro': (.4, .4, .2), 'Ending': (.4, .4, .2)}
 ALIGN = {'left': (0, 'ql'), 'right': (1, 'qr'), 'center': (2, 'qc')}
 VALIGN = {'top': 0, 'middle': 1, 'bottom': 2}
 GROUPING = {'character': 1, 'word': 2, 'line': 4, 'all': 8}
@@ -102,7 +100,7 @@ def _animate(el, name, grouping='line', duration=1, delay=0, motion='none', styl
     return b
 
 
-def text_box(text, font='Montserrat-Regular', size=250, color=WHITE, align='center', valign='middle', box=None,
+def text_box(text, font='ArialMT', size=100, color=WHITE, align='center', valign='middle', box=None,
              caps=False, gradient=None, glow=None, animation=None):
     """font: PostScript name, such as Arial-BoldMT; colors: RGB from 0 to 1; box: (x, y, width, height), the whole slide if empty;
     gradient: two colors, top and bottom; animation: dict(name, grouping, duration, delay, motion, style, direction)."""
@@ -146,9 +144,10 @@ def text_box(text, font='Montserrat-Regular', size=250, color=WHITE, align='cent
     return el
 
 
-def balanced_box(text, font_file, size=250, slide_size=SIZE, weight=None):
-    """A box, centered on the slide, that breaks long lines in a good place without adding lines: near the middle, after
-    punctuation, not after a short word. font_file: .ttf or .otf; weight: for a variable font, such as 400. Needs Pillow."""
+def balanced_box(text, font_file, size=100, slide_size=SIZE, weight=None, max_lines=None, margin=0):
+    """A box, centered on the slide, that breaks long lines in a good place: near the middle, after punctuation, not after a short
+    word. font_file: .ttf or .otf; weight: for a variable font, such as 400. It adds no lines, unless max_lines allows it.
+    margin: the part of the slide width to keep free at each side, if possible. Needs Pillow."""
     from PIL import ImageFont
     font = ImageFont.truetype(str(font_file), 1000)
     if weight:
@@ -171,12 +170,15 @@ def balanced_box(text, font_file, size=250, slide_size=SIZE, weight=None):
         return tuple(result)
 
     def badness(lines):
-        total = 0
+        total = .25 * sum(map(len, lines))
         for rows in lines:
-            total += 1 - min(map(length, rows)) / (max(map(length, rows)) or 1)
+            widths = list(map(length, rows))
+            total += 1 - min(widths) / (max(widths) or 1) + 5 * max(0, max(widths) / slide_size[0] - 1 + 2 * margin)
+            if len(rows) > 1:
+                total += .4 * sum(' ' not in row for row in rows)
             for row in rows[:-1]:
                 last = row.split()[-1]
-                total += -.3 if last[-1] in ',.;:!?—–' else .5 if len(last) <= 2 else 0
+                total += -.3 if last[-1] in ',.;:!?—–' else .3 if len(last) <= 2 else 0
         return total
 
     longest_word = max(map(length, text.split()), default=0)
@@ -186,8 +188,8 @@ def balanced_box(text, font_file, size=250, slide_size=SIZE, weight=None):
     # Skip breaks that only work at one exact width, because ProPresenter measures text a little differently.
     full = wrap(slide_size[0])
     options = {lines: w for lines, w in options.items() if lines == full or w[0] - w[-1] >= size / 4}
-    fewest = min(sum(map(len, lines)) for lines in options)
-    best = min((lines for lines in options if sum(map(len, lines)) == fewest), key=badness)
+    limit = max(max_lines or 0, min(sum(map(len, lines)) for lines in options))
+    best = min((lines for lines in options if sum(map(len, lines)) <= limit), key=badness)
     width = slide_size[0] if best == full else (options[best][0] + options[best][-1]) / 2
     return (slide_size[0] - width) / 2, 0, width, slide_size[1]
 
@@ -214,6 +216,41 @@ def slide_action(content, label='', slide_size=SIZE, dissolve=None, **style):
         a.slide.presentation.transition.duration = dissolve
         a.slide.presentation.transition.effect.uuid.string = new_id()
     return a
+
+
+@dataclass(frozen=True)
+class Style:
+    """The look of your slides, so that it lives in one place. Style.load() reads it from a TOML file."""
+    slide_size: tuple = SIZE
+    font: str = 'ArialMT'
+    size: float = 100
+    color: tuple = WHITE
+    align: str = 'center'
+    valign: str = 'middle'
+    caps: bool = False
+    font_file: str | None = None  # turns on balanced_box(), which needs it
+    max_lines: int | None = None
+    margin: float = 0
+    group_colors: dict = field(default_factory=dict)
+
+    @classmethod
+    def load(cls, path):
+        """font_file is relative to the style file."""
+        data = tomllib.loads(Path(path).read_text('utf-8'))
+        unknown = data.keys() - {f.name for f in fields(cls)}
+        if unknown:
+            raise ValueError(f'{path}: unknown settings: {", ".join(sorted(unknown))}')
+        if 'font_file' in data:
+            data['font_file'] = str(Path(path).parent / data['font_file'])
+        return cls(**{k: tuple(v) if isinstance(v, list) else v for k, v in data.items()})
+
+    def slide(self, text='', label='', **settings):
+        """A slide for build(). settings: anything that text_box() and slide_action() take."""
+        look = {k: getattr(self, k) for k in ('font', 'size', 'color', 'align', 'valign', 'caps')} | settings
+        if self.font_file and text and 'box' not in look:
+            shown = text.upper() if look['caps'] else text
+            look['box'] = balanced_box(shown, self.font_file, look['size'], self.slide_size, max_lines=self.max_lines, margin=self.margin)
+        return [slide_action(text, label, self.slide_size, **look)]
 
 
 def _media(reference, path):

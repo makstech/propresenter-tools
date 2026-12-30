@@ -21,13 +21,30 @@ build('My presentation', [
 ])
 ```
 
-`balanced_box()` gives a long line a good place to break, so the last word isn't left alone. It needs Pillow and the font file:
+`examples/` also shows text boxes and colors, animations, and timing. The defaults are 1080p slides and white Arial text.
 
-```python
-slide_action(text, box=balanced_box(text, 'Montserrat-Regular.ttf'))
+## Your own look
+
+Keep it in one file, for example `my-style.toml`:
+
+```toml
+slide_size = [3840, 2160]
+font = "Montserrat-Bold"
+font_file = "Montserrat-Bold.ttf"   # breaks long lines in a good place; needs Pillow
+size = 220
+max_lines = 4
+margin = 0.1                        # free space at each side
+
+[group_colors]
+"Verse" = [0.1, 0.4, 0.8]
 ```
 
-`examples/` also shows text boxes and colors, animations, and timing. The defaults are 4K slides and white Montserrat text.
+```python
+style = Style.load('my-style.toml')
+build('My presentation', [('Verse 1', [style.slide('First line\nSecond line')])], colors=style.group_colors)
+```
+
+Every setting is optional.
 
 ## Your own rules
 
@@ -41,7 +58,7 @@ uv run --with protobuf ppcheck.py --rules my-rules.toml *.proBundle
 
 - Import the bundle in ProPresenter. Don't edit its database or library files.
 - Keep a backup, and click through every imported file before you use it live.
-- Made for ProPresenter 22.2 on Windows. Other versions may work, but they are not tested.
+- Made for ProPresenter 22.2. Other versions may work, but they are not tested.
 
 The format definitions in `proto/` come from [greyshirtguy/ProPresenter7-Proto](https://github.com/greyshirtguy/ProPresenter7-Proto) (MIT). `gen/` is generated from them:
 
