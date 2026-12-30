@@ -1,0 +1,30 @@
+name: New ProPresenter format
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run tools/update_schema.py
+      - name: Open an issue if the format changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          git diff --quiet && exit 0
+          title="Update the schema to ProPresenter $(cut -d, -f1 proto/version.txt)"
+          [ -z "$(gh issue list --search "in:title \"$title\"" --json number --jq '.[].number')" ] || exit 0
+          uv run pytest && tests="All tests pass with the new schema." || tests="Some tests fail with the new schema."
+          gh issue create --title "$title" --body "$tests Run \`uv run tools/update_schema.py\` and check the result in ProPresenter."

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.pro binary
+*.ttf binary
+*.png binary
+proto/** linguist-vendored
+src/propresenter_tools/schema/** linguist-generated

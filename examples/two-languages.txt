@@ -1,0 +1,27 @@
+Title: Example song - Canción de ejemplo
+Arrangement EN: Blank, Verse 1, Chorus 1, Blank, Chorus 1, Blank
+Arrangement ES: Blank, Verse 1 ES, Chorus 1 ES, Blank, Chorus 1 ES, Blank
+
+[Blank]
+
+[Verse 1]
+First line of the verse
+Second line of the verse
+
+Third line of the verse
+Fourth line of the verse
+
+[Chorus 1]
+First line of the chorus
+Second line of the chorus
+
+[Verse 1 ES]
+Primera línea de la estrofa
+Segunda línea de la estrofa
+
+Tercera línea de la estrofa
+Cuarta línea de la estrofa
+
+[Chorus 1 ES]
+Primera línea del coro
+Segunda línea del coro

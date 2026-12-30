@@ -1,0 +1,45 @@
+[project]
+name = "propresenter-tools"
+version = "0.1.0"
+description = "Turn plain-text lyrics into ProPresenter bundles, and check your whole song library."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "proto/LICENSE"]
+authors = [{ name = "Maksims Slotovs" }]
+keywords = ["propresenter", "probundle", "lyrics", "slides", "presentation", "live-production"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Graphics :: Presentation",
+]
+requires-python = ">=3.11"
+dependencies = ["pillow>=11", "protobuf>=7.35.1"]
+
+[project.urls]
+Homepage = "https://github.com/makstech/propresenter-tools"
+Issues = "https://github.com/makstech/propresenter-tools/issues"
+
+[project.scripts]
+propresenter-tools = "propresenter_tools.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.15"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["src/propresenter_tools/schema"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "PTH"]
+
+[tool.ruff.format]
+quote-style = "single"

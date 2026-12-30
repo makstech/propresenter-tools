@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked --python ${{ matrix.python }} pytest
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked ruff check
+      - run: uv run --locked ruff format --check
+      - name: The generated schema matches proto/
+        run: |
+          uv run tools/update_schema.py --offline
+          git diff --exit-code
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv build --wheel
+      - name: The installed command builds, checks and reads a song
+        run: |
+          uv tool install dist/*.whl
+          propresenter-tools init
+          propresenter-tools build examples/*.txt --style style.toml --rules rules.toml -o out
+          propresenter-tools check out/*.proBundle
+          propresenter-tools text out/*.proBundle -o words

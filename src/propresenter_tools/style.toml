@@ -1,0 +1,20 @@
+# The look of your slides. Every setting is optional; these are the defaults.
+# Use it with: propresenter-tools build song.txt --style style.toml
+
+slide_size = [1920, 1080]     # [3840, 2160] for 4K
+font = "ArialMT"              # the PostScript name, such as "Montserrat-Bold"
+size = 100
+color = [1, 1, 1]             # red, green, blue from 0 to 1
+align = "center"              # left, center, right
+valign = "middle"             # top, middle, bottom
+caps = false
+
+# With the font file, long lines break in a good place and the last word isn't left alone.
+# font_file = "Montserrat-Bold.ttf"   # next to this file
+# max_lines = 4                       # allow more, shorter lines
+# margin = 0.1                        # free space at each side: 0.1 is 10% of the slide
+
+# "Verse" also colors "Verse 1", "Verse 2" and so on.
+# [group_colors]
+# "Verse" = [0, 0, 1]
+# "Chorus" = [1, 0, 0]

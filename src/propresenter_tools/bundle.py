@@ -1,0 +1,267 @@
+"""Build ProPresenter 22 bundles: text slides, groups, arrangements, text animations, video, audio, timing.
+
+Slides and media actions are cloned from a real export (reference.pro), so the structure matches the app.
+"""
+
+import uuid
+import zipfile
+from pathlib import Path
+
+from .rtf import write_rtf
+from .schema import action_pb2, effects_pb2, presentation_pb2
+
+HERE = Path(__file__).resolve().parent
+
+SIZE = (1920, 1080)
+WHITE = (1, 1, 1)
+GRAY = (0.5, 0.5, 0.5)
+GROUP_COLORS = {  # "Verse 1" and "Verse 1 ES" get the color of "Verse"
+    'Blank': (0, 0, 0),
+    'Verse': (0, 0, 1),
+    'PreChorus': (0.8, 0.2, 0.5),
+    'Chorus': (1, 0, 0),
+    'Bridge': (0, 0.8, 0.8),
+    'Tag': (0.7, 0.2, 0.2),
+    'Intro': (0.7, 0.6, 0.1),
+    'Interlude': (0.3, 0.6, 0.3),
+    'Outro': (0.4, 0.4, 0.2),
+    'Ending': (0.4, 0.4, 0.2),
+}
+ALIGN = {'left': (0, 'ql'), 'right': (1, 'qr'), 'center': (2, 'qc')}
+VALIGN = {'top': 0, 'middle': 1, 'bottom': 2}
+GROUPING = {'character': 1, 'word': 2, 'line': 4, 'all': 8}
+MOTION = {'none': 1, 'grow': 2, 'shrink': 4, 'up': 8, 'down': 16}
+STYLE = {'subtle': 1, 'standard': 2, 'dramatic': 4}
+DIRECTION = {'left': 8, 'center': 16, 'right': 32, 'bottom': 128}
+ANIMATIONS = {  # name: (render id, settings it has, allowed directions)
+    'Fade Reveal': ('D455B154-7036-4F88-8242-0D6B9B4F9418', 'grouping direction motion style', 56),
+    'Blur Reveal': ('8448FC67-6E70-4B7F-AC7A-A423952E69FC', 'grouping direction motion style', 56),
+    'Blur Reveal Random': ('E33DBC2C-502B-4D1E-8C97-95B51D1E9E60', 'grouping motion style', 0),
+    'Zoom Reveal': ('4CD58DE3-5427-477E-A549-F88B09C025B8', 'grouping motion style', 0),
+    'Zoom Blur Reveal': ('FD363A7E-3204-46BD-B2DB-43F8BD842091', 'grouping motion style', 0),
+    'Mask Reveal': ('1F5074C8-6F81-45F6-ABC9-BF6EDBEDF1A2', 'grouping direction', 495),
+}
+PLAY = {'once': 0, 'loop': 1, 'count': 2, 'time': 3}
+NEXT = {'next': 1, 'random': 2, 'first': 4}
+
+
+def new_id():
+    return str(uuid.uuid4()).upper()
+
+
+def _load():
+    ref = presentation_pb2.Presentation()
+    ref.ParseFromString((HERE / 'reference.pro').read_bytes())
+    slides = [a for c in ref.cues for a in c.actions if a.type == action_pb2.Action.ACTION_TYPE_PRESENTATION_SLIDE]
+    slide = next(a for a in slides if a.slide.presentation.base_slide.elements)
+    media = {
+        a.media.element.WhichOneof('TypeProperties'): a
+        for c in ref.cues
+        for a in c.actions
+        if a.WhichOneof('ActionTypeData') == 'media'
+    }
+    return ref, slide, media['video'], media['audio']
+
+
+REF, REF_SLIDE, REF_VIDEO, REF_AUDIO = _load()
+DISSOLVE = effects_pb2.Transition()
+DISSOLVE.effect.name = DISSOLVE.effect.behavior_description = 'Dissolve'
+DISSOLVE.effect.render_id, DISSOLVE.effect.category, DISSOLVE.effect.enabled = (
+    'EC52A828-AD85-4602-B70C-1DEE7C904DB6',
+    'Dissolves',
+    True,
+)
+
+
+def _color(c, rgb):
+    (c.red, c.green, c.blue), c.alpha = rgb, 1
+
+
+def _animate(el, name, grouping='line', duration=1, delay=0, motion='none', style='subtle', direction=None):
+    render_id, settings, directions = ANIMATIONS[name]
+    b = el.build_in
+    b.uuid.string, b.elementUUID.string = new_id(), el.element.uuid.string
+    b.start, b.delayTime, b.transition.duration = b.START_WITH_SLIDE, delay, duration
+    e = b.transition.effect
+    e.uuid.string, e.render_id, e.category = new_id(), render_id, 'None'
+    e.name = e.behavior_description = name
+    if 'grouping' in settings:
+        v = e.variables.add(name='Grouping', description='How parts of text are grouped in the animation').grouping
+        v.grouping, v.default_grouping, v.available_groupings = GROUPING[grouping], GROUPING['line'], 15
+    if 'direction' in settings:
+        v = e.variables.add(
+            name='Direction', description='Order of the text animation' if directions == 56 else 'Direction of the reveal'
+        ).direction
+        v.default_direction, v.available_directions = DIRECTION['left' if directions == 56 else 'bottom'], directions
+        v.direction = DIRECTION[direction] if direction else v.default_direction
+    if 'motion' in settings:
+        v = e.variables.add(name='Motion', description='Motion of text after transitioning in').motion
+        v.motion, v.default_motion, v.available_motions = MOTION[motion], MOTION['none'], 31
+    if 'style' in settings:
+        v = e.variables.add(name='Motion Style', description='Intensity of text motion after transitioning in').motion_style
+        v.motion_style, v.default_motion_style, v.available_motion_styles = STYLE[style], STYLE['subtle'], 7
+    return b
+
+
+def text_box(
+    text,
+    font='ArialMT',
+    size=100,
+    color=WHITE,
+    align='center',
+    valign='middle',
+    box=None,
+    caps=False,
+    gradient=None,
+    glow=None,
+    animation=None,
+):
+    """font: PostScript name, such as Arial-BoldMT; colors: RGB from 0 to 1; box: (x, y, width, height), the whole slide if empty;
+    gradient: two colors, top and bottom; animation: dict(name, grouping, duration, delay, motion, style, direction)."""
+    el = type(REF_SLIDE.slide.presentation.base_slide.elements[0])()
+    el.CopyFrom(REF_SLIDE.slide.presentation.base_slide.elements[0])
+    el.element.uuid.string = new_id()
+    b = el.element.bounds
+    b.origin.x, b.origin.y, b.size.width, b.size.height = box or (0, 0, 0, 0)
+    t, at = el.element.text, el.element.text.attributes
+    lines = text.split('\n')
+    family, _, face = font.partition('-')
+    at.font.name, at.font.size, at.font.family, at.font.face, at.font.bold = font, size, family, face or 'Regular', 'Bold' in face
+    _color(at.text_solid_fill, color)
+    at.paragraph_style.alignment, rtf_align = ALIGN[align]
+    t.vertical_alignment = VALIGN[valign]
+    t.rtf_data = write_rtf(lines, font, size, at.font.bold, color, rtf_align)
+    if caps:
+        at.capitalization = at.CAPITALIZATION_ALL_CAPS
+    if gradient:
+        g = at.text_gradient_fill.gradient
+        g.angle = 90
+        for i, rgb in enumerate(gradient):
+            stop = g.stops.add()
+            _color(stop.color, rgb)
+            stop.position = i
+    if glow:
+        t.shadow.radius, t.shadow.offset, t.shadow.opacity, t.shadow.enable = 44, 0, 0.75, True
+        _color(t.shadow.color, glow)
+    del at.custom_attributes[:]
+    pos = 0
+    for line in lines:
+        n = at.custom_attributes.add()
+        n.range.start, n.range.end, n.original_font_size = pos, pos + len(line), size
+        if gradient:
+            g = at.custom_attributes.add()
+            g.range.start, g.range.end = pos, pos + len(line)
+            g.text_gradient_fill.CopyFrom(at.text_gradient_fill)
+        pos += len(line) + 1
+    if animation and text:
+        _animate(el, **animation)
+    return el
+
+
+def slide_action(content, label='', slide_size=SIZE, dissolve=None, **style):
+    """content: a text with text_box() settings in style, or a list of text_box() results;
+    dissolve: seconds, overrides the global slide transition."""
+    a = action_pb2.Action()
+    a.CopyFrom(REF_SLIDE)
+    a.uuid.string, a.label.text = new_id(), label
+    base = a.slide.presentation.base_slide
+    base.uuid.string = new_id()
+    base.size.width, base.size.height = slide_size
+    del base.elements[:]
+    base.elements.extend([text_box(content, **style)] if isinstance(content, str) else content)
+    for el in base.elements:
+        if not el.element.bounds.size.width:
+            el.element.bounds.size.CopyFrom(base.size)
+        if el.HasField('build_in'):
+            for order in (base.element_build_order, base.element_build_order_v2):
+                order.add().string = el.build_in.uuid.string
+    if dissolve:
+        a.slide.presentation.transition.CopyFrom(DISSOLVE)
+        a.slide.presentation.transition.duration = dissolve
+        a.slide.presentation.transition.effect.uuid.string = new_id()
+    return a
+
+
+def _media(reference, path):
+    a = action_pb2.Action()
+    a.CopyFrom(reference)
+    a.uuid.string, a.name = new_id(), Path(path).stem
+    el = a.media.element
+    el.uuid.string, el.asset_id.string = new_id(), new_id()
+    props = getattr(el, el.WhichOneof('TypeProperties'))
+    for url in (el.url, props.file.local_url, props.source.file.url):
+        url.local.path = f'Media/Assets/{Path(path).name}'
+    return a, props
+
+
+def audio_action(path, seconds, track=True):
+    """track: one at a time, stopped by Clear Audio. Otherwise a sound: it plays over anything, stopped by Clear Slide."""
+    a, props = _media(REF_AUDIO, path)
+    props.transport.out_point = props.transport.end_point = seconds
+    kinds = action_pb2.Action.MediaType.Audio
+    a.media.audio.audio_type = kinds.MEDIA_ACTION_AUDIO_TYPE_TUNE if track else kinds.MEDIA_ACTION_AUDIO_TYPE_SOUND
+    return a
+
+
+def video_action(path, seconds, background=True, play='loop', count=1, start=0, end=None):
+    """seconds: length of the file; start and end: in and out points. A background stays until another one replaces it."""
+    a, v = _media(REF_VIDEO, path)
+    a.media.layer_type = action_pb2.Action.LAYER_TYPE_BACKGROUND if background else action_pb2.Action.LAYER_TYPE_FOREGROUND
+    v.transport.in_point, v.transport.out_point, v.transport.end_point = start, end or seconds, seconds
+    v.transport.playback_behavior, v.transport.times_to_loop = PLAY[play], count
+    v.drawing.scale_behavior = 1  # fill
+    v.video.soft_loop, v.video.soft_loop_duration = False, 0
+    return a
+
+
+def _group_color(name, colors):
+    while name and name not in colors:
+        name = name.rpartition(' ')[0]
+    return colors.get(name, GRAY)
+
+
+def build(name, groups, arrangements=None, out_dir='.', media=(), colors=None, opens_on=None):
+    """groups: [(group name, [slide, ...])]; a slide is a list of actions, or (actions, seconds, target) to go on by itself.
+    arrangements: {name: [group names in playing order]}; opens_on: one of them, Master if empty;
+    media: the files that the actions use; colors: {group name: RGB}, added to GROUP_COLORS."""
+    colors = GROUP_COLORS | (colors or {})
+    p = presentation_pb2.Presentation()
+    p.CopyFrom(REF)
+    del p.cues[:], p.cue_groups[:], p.arrangements[:]
+    p.uuid.string, p.name = new_id(), name
+    ids, arrangement_ids = {}, {}
+    for group_name, slides in groups:
+        if group_name in ids:
+            raise ValueError(f'group used twice: {group_name}')
+        g = p.cue_groups.add()
+        g.CopyFrom(REF.cue_groups[0])
+        del g.cue_identifiers[:]
+        ids[group_name] = g.group.uuid.string = new_id()
+        g.group.name, g.group.application_group_identifier.string = group_name, new_id()
+        _color(g.group.color, _group_color(group_name, colors))
+        for slide in slides:
+            actions, seconds, target = slide if isinstance(slide, tuple) else (slide, None, None)
+            c = p.cues.add()
+            c.CopyFrom(REF.cues[0])
+            del c.actions[:]
+            c.uuid.string, c.name = new_id(), ''
+            c.actions.extend(actions)
+            if target:
+                c.completion_target_type = NEXT[target]
+                c.completion_action_type = c.COMPLETION_ACTION_TYPE_AFTER_TIME
+                c.completion_time = seconds
+            g.cue_identifiers.add().string = c.uuid.string
+    for arr_name, order in (arrangements or {}).items():
+        a = p.arrangements.add()
+        arrangement_ids[arr_name] = a.uuid.string = new_id()
+        a.name = arr_name
+        for n in order:
+            a.group_identifiers.add().string = ids[n]
+    # An id that matches no arrangement opens the presentation on Master.
+    p.selected_arrangement.string = arrangement_ids[opens_on] if opens_on else new_id()
+    out = Path(out_dir) / f'{name}.proBundle'
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f'{name}.pro', p.SerializeToString())
+        for f in media:
+            z.write(f, f'Media/Assets/{Path(f).name}')
+    return out
