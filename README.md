@@ -7,6 +7,7 @@ Build songs from plain text, and check your whole library in seconds.
 
 <p align="center">
 <a href="https://github.com/makstech/propresenter-tools/actions/workflows/ci.yml"><img src="https://github.com/makstech/propresenter-tools/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://pypi.org/project/propresenter-tools/"><img src="https://img.shields.io/pypi/v/propresenter-tools.svg" alt="PyPI"></a>
 <img src="https://img.shields.io/badge/ProPresenter-22-orange.svg" alt="ProPresenter 22">
 <img src="https://img.shields.io/badge/Python-3.11+-3776AB.svg?logo=python&logoColor=white" alt="Python 3.11+">
 <a href="https://github.com/makstech/propresenter-tools/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
@@ -33,7 +34,7 @@ Copying lyrics into slides one by one, fixing the same font again, hunting for s
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then the tool. It works on Windows, macOS and Linux.
 
    ```shell
-   uv tool install git+https://github.com/makstech/propresenter-tools
+   uv tool install propresenter-tools
    ```
 
 2. Save your lyrics as `song.txt`:

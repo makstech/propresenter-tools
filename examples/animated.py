@@ -1,8 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["propresenter-tools"]
-# [tool.uv.sources]
-# propresenter-tools = { git = "https://github.com/makstech/propresenter-tools" }
 # ///
 """Animated text over one looping background. Usage: animated.py <video.mp4> <length in seconds>"""
 

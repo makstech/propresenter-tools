@@ -1,8 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["propresenter-tools"]
-# [tool.uv.sources]
-# propresenter-tools = { git = "https://github.com/makstech/propresenter-tools" }
 # ///
 """Slides that advance by themselves. Usage: timing.py <video.mp4> <length in seconds, at least 6>"""
 

@@ -1,8 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = ["propresenter-tools"]
-# [tool.uv.sources]
-# propresenter-tools = { git = "https://github.com/makstech/propresenter-tools" }
 # ///
 """Slides with several text boxes, colors and alignment, in groups of your own."""
 

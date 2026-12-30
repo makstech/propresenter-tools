@@ -28,7 +28,7 @@ Turns lyrics into ProPresenter `.proBundle` files and checks existing ones.
 2. Build and check it:
 
    ```shell
-   uvx --from git+https://github.com/makstech/propresenter-tools propresenter-tools build song.txt
+   uvx propresenter-tools build song.txt
    ```
 
    Use the person's own `--style style.toml` and `--rules rules.toml` if they have them. `init` writes both files with every setting explained.
